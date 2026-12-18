@@ -1,0 +1,16 @@
+{
+  "name": "象棋教練",
+  "short_name": "象棋教練",
+  "description": "中國象棋對弈與教學：即時提示、殺法與殘局闖關、開局戰術課程、對局檢討",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#13201b",
+  "theme_color": "#13201b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

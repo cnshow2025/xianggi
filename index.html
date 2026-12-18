@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>象棋教練</title>
+<meta name="claude:search" content="中國象棋對弈與教學網頁。你執紅棋與電腦對下，可以按提示看建議走法與原因，走出失誤時會先警告，下完後有逐步檢討、優劣勢曲線與關鍵失誤清單。另有殺法與殘局闖關題，以及開局和戰術的逐步示範課程。墨綠底色配青瓷色棋盤與象牙色棋子。也可稱為象棋教學、Xiangqi、Chinese chess trainer。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#13201b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="象棋教練">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* 版面：單欄、手機直向為主；墨綠絨布桌面上放一張青瓷色棋盤，朱砂與金色只用在棋子與教練提示 */
+  --felt:#13201b; --felt-2:#1b2d26; --rule:#31493f;
+  --paper:#d3ddc8; --ink:#18221d; --ivory:#f1ebd9;
+  --cinnabar:#c9432c; --gold:#dba93f; --text:#e7ede5; --muted:#9bb0a4;
+  --display:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --body:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--felt);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.6}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:560px;margin:0 auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;flex-direction:column;gap:10px}
+h1{font-family:var(--display);font-weight:900;font-size:26px;letter-spacing:.18em;margin:0;line-height:1.2}
+h1 small{display:block;font-family:var(--body);font-weight:400;font-size:12px;letter-spacing:.08em;color:var(--muted)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.tabs button{background:none;border:0;padding:9px 4px;cursor:pointer;color:var(--muted);font-family:var(--display);font-weight:600;letter-spacing:.1em}
+.tabs button[aria-selected="true"]{background:var(--ivory);color:var(--ink)}
+.status{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);min-height:24px}
+.status .dot{width:10px;height:10px;border-radius:50%;background:var(--cinnabar);flex:none}
+.status.black .dot{background:#0c120f;box-shadow:0 0 0 1px var(--muted)}
+.status.alert{color:var(--gold)}
+</style>
+<header class="top">
+  <h1>象棋教練<small>你執紅先行，邊下邊學怎麼贏</small></h1>
+  <div class="tabs" role="tablist">
+    <button id="tabPlay" role="tab" aria-selected="true">對弈</button>
+    <button id="tabPuzzle" role="tab" aria-selected="false">闖關</button>
+    <button id="tabLesson" role="tab" aria-selected="false">課程</button>
+    <button id="tabReview" role="tab" aria-selected="false">檢討</button>
+  </div>
+</header>
+<div class="status" id="status"><span class="dot"></span><span id="statusText">輪到你走（紅方）</span></div>
+
+<style>
+.boardBox{background:var(--paper);border-radius:8px;padding:4px;box-shadow:0 10px 28px rgba(0,0,0,.45), inset 0 0 0 1px rgba(24,34,29,.25)}
+#board{display:block;width:100%;height:auto;touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+#board .grid line,#board .grid path{stroke:var(--ink);stroke-width:1.6;fill:none}
+#board .frame{stroke:var(--ink);stroke-width:3;fill:none}
+#board .river{font-family:var(--display);font-weight:600;font-size:26px;fill:var(--ink);opacity:.5;letter-spacing:.5em}
+#board .coord{font-family:var(--display);font-size:17px;fill:var(--ink);opacity:.65;text-anchor:middle}
+#board .pc circle.disc{fill:var(--ivory);stroke:#8d8468;stroke-width:1.5}
+#board .pc circle.ring{fill:none;stroke-width:1.6}
+#board .pc text{font-family:var(--display);font-weight:900;font-size:31px;text-anchor:middle}
+#board .pc.r text{fill:var(--cinnabar)} #board .pc.r .ring{stroke:var(--cinnabar)}
+#board .pc.b text{fill:var(--ink)} #board .pc.b .ring{stroke:var(--ink)}
+#board .pc.sel .disc{stroke:var(--gold);stroke-width:5}
+#board .pc.chk .disc{fill:#f6c9b8;stroke:var(--cinnabar);stroke-width:4}
+#board .last{fill:none;stroke:#2f6b55;stroke-width:3;stroke-dasharray:7 5}
+#board .tgt{fill:#2f6b55;opacity:.85}
+#board .tgtcap{fill:none;stroke:#2f6b55;stroke-width:5}
+#board .arrow{stroke-width:7;stroke-linecap:round;opacity:.9;fill:none}
+#board .arrow.good{stroke:var(--gold)} #board .arrow.bad{stroke:var(--cinnabar);stroke-dasharray:3 12}
+</style>
+<div class="boardBox">
+  <svg id="board" viewBox="0 0 540 660" role="img" aria-label="象棋棋盤">
+    <defs>
+      <marker id="ahGood" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10z" fill="#dba93f"/></marker>
+      <marker id="ahBad" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="3.2" markerHeight="3.2" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c9432c"/></marker>
+    </defs>
+    <g id="gridLayer" class="grid"></g>
+    <g id="markLayer"></g>
+    <g id="pieceLayer"></g>
+    <g id="arrowLayer"></g>
+  </svg>
+</div>
+
+<style>
+.actions{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}
+.btn{background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:11px 8px;cursor:pointer;font-weight:600;letter-spacing:.08em}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.btn.danger{border-color:var(--cinnabar);color:#f0b9ab}
+.btn:disabled{opacity:.45;cursor:default}
+.coach{background:var(--felt-2);border-left:4px solid var(--rule);border-radius:0 6px 6px 0;padding:12px 14px;font-size:15px;min-height:76px}
+.coach.good{border-left-color:var(--gold)} .coach.warn{border-left-color:var(--cinnabar)}
+.coach h2{font-family:var(--display);font-size:15px;letter-spacing:.12em;margin:0 0 4px;color:var(--muted);font-weight:600}
+.coach b{color:var(--ivory);font-family:var(--display);font-size:17px;letter-spacing:.05em}
+.coach p{margin:0 0 6px} .coach p:last-child{margin-bottom:0}
+.coach .line{color:var(--muted);font-size:14px}
+.coach .row{display:flex;gap:8px;margin-top:10px}
+.coach .row .btn{flex:1}
+.opts{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:14px;color:var(--muted)}
+.opts label{display:flex;align-items:center;gap:8px}
+.opts select{background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:6px 8px}
+.opts input{width:18px;height:18px;accent-color:var(--gold)}
+</style>
+<section id="playPanel" style="display:flex;flex-direction:column;gap:12px">
+  <div class="actions">
+    <button class="btn primary" id="btnHint">提示這一步</button>
+    <button class="btn" id="btnUndo">悔棋</button>
+    <button class="btn" id="btnNew">新局</button>
+  </div>
+  <div class="coach" id="coach"><h2>教練</h2><div id="coachBody"><p>點紅棋會標出它能走到的位置。想不出來就按「提示這一步」，我會告訴你走哪裡、為什麼。</p><p class="line">棋盤上下的數字是記譜用的路數，例如「炮二平五」是第二路的炮平移到第五路。</p></div></div>
+  <div class="opts">
+    <label for="level">電腦棋力
+      <select id="level"><option value="0">入門</option><option value="1">中等</option><option value="2">較強</option></select>
+    </label>
+    <label for="warn"><input type="checkbox" id="warn" checked>走出失誤時先提醒我</label>
+  </div>
+</section>
+
+<style>
+.rv{display:none;flex-direction:column;gap:12px}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rvLabel{font-size:15px;text-align:center;font-variant-numeric:tabular-nums}
+.rvLabel b{font-family:var(--display);color:var(--ivory);font-size:17px}
+.curve{background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:8px 10px 4px}
+.curve svg{display:block;width:100%;height:auto}
+.curve .cap{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sum div{background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.sum strong{display:block;font-family:var(--display);font-size:24px;color:var(--ivory);font-variant-numeric:tabular-nums;line-height:1.2}
+.rv h2{font-family:var(--display);font-size:16px;letter-spacing:.12em;margin:6px 0 0;font-weight:600}
+.miss{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.miss button{width:100%;text-align:left;background:var(--felt-2);border:1px solid var(--rule);border-left:4px solid var(--cinnabar);border-radius:0 6px 6px 0;padding:10px 12px;cursor:pointer;font-size:14px}
+.miss button[aria-current="true"]{border-color:var(--gold);border-left-color:var(--gold)}
+.miss .hd{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:13px}
+.miss .tag{color:#f0b9ab}
+.miss b{font-family:var(--display);color:var(--ivory);font-size:16px}
+.miss p{margin:2px 0 0}
+.note{font-size:14px;color:var(--muted);margin:0}
+</style>
+<section class="rv" id="reviewPanel">
+  <div class="rvLabel" id="rvLabel"></div>
+  <div class="nav">
+    <button class="btn" id="rvFirst" aria-label="回到開局">⏮</button>
+    <button class="btn" id="rvPrev" aria-label="上一步">◀</button>
+    <button class="btn" id="rvNext" aria-label="下一步">▶</button>
+    <button class="btn" id="rvLast" aria-label="最後一步">⏭</button>
+  </div>
+  <div class="curve">
+    <div class="cap"><span>優劣勢曲線（上方紅優，下方黑優）</span><span>100 分 ≈ 一個兵</span></div>
+    <svg id="curve" viewBox="0 0 300 90"></svg>
+  </div>
+  <div class="sum" id="rvSum"></div>
+  <h2>你失分最多的幾步</h2>
+  <ul class="miss" id="rvMiss"></ul>
+  <p class="note" id="rvTip"></p>
+</section>
+
+<style>
+.pzHead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.pzHead h2{margin:0;font-size:19px}
+.goal{font-size:13px;color:var(--ink);background:var(--gold);border-radius:4px;padding:2px 8px;font-weight:600;white-space:nowrap}
+.chips{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.chips button{display:flex;gap:8px;align-items:baseline;text-align:left;background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:8px 10px;cursor:pointer;font-size:14px}
+.chips button .no{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px;min-width:1.4em}
+.chips button .ok{margin-left:auto;color:var(--gold);font-size:13px}
+.chips button[aria-current="true"]{border-color:var(--gold)}
+.chips button.done{color:var(--muted)}
+.lsPick{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
+.lsPick select{flex:1;min-width:0;background:var(--felt-2);border:1px solid var(--rule);border-radius:6px;padding:9px 8px;color:var(--text)}
+</style>
+<section class="rv" id="puzzlePanel">
+  <div class="pzHead"><h2 id="pzTitle"></h2><span class="goal" id="pzGoal"></span></div>
+  <div class="coach" id="pzCoach"><div id="pzBody"></div></div>
+  <div class="actions">
+    <button class="btn primary" id="pzHint">給我提示</button>
+    <button class="btn" id="pzReset">重來</button>
+    <button class="btn" id="pzNext">下一題</button>
+  </div>
+  <h2>基本殺法 <span class="note" id="pzKillCount"></span></h2>
+  <div class="chips" id="pzKill"></div>
+  <h2>實用殘局 <span class="note" id="pzEndCount"></span></h2>
+  <div class="chips" id="pzEnd"></div>
+</section>
+<section class="rv" id="lessonPanel">
+  <label class="lsPick" for="lsSel">課程 <select id="lsSel"></select></label>
+  <div class="coach" id="lsCoach"><h2 id="lsStep"></h2><div id="lsBody"></div></div>
+  <div class="nav">
+    <button class="btn" id="lsFirst" aria-label="回到開頭">⏮</button>
+    <button class="btn" id="lsPrev" aria-label="上一步">◀</button>
+    <button class="btn primary" id="lsNext" aria-label="下一步">▶</button>
+    <button class="btn" id="lsLast" aria-label="最後一步">⏭</button>
+  </div>
+  <p class="note">按 ▶ 一步一步看，棋盤會跟著走。看完可以回「對弈」照著下一次。</p>
+</section>
+
+</div>
+<script>
+function makeEngine() {
+  'use strict';
+  // 棋子：1帥 2仕 3相 4傌 5俥 6炮 7兵；紅方為正、黑方為負。格子 = 列*9+行，第 0 列在黑方底線。
+  const MATE = 30000;
+  const board = new Int8Array(90);
+  let side = 1, score = 0, hl = 0, hh = 0, sp = 0;
+  const SS = 4096;
+  const capStack = new Int8Array(SS), hlStack = new Int32Array(SS), hhStack = new Int32Array(SS), scStack = new Int32Array(SS);
+  const VAL = [0, 0, 200, 200, 400, 900, 450, 100];
+  const AV = [0, 10000, 200, 200, 400, 900, 450, 100]; // 當攻擊者時的價值（帥最不該去換子）
+
+  // 位置分（紅方視角，第 9 列是自己的底線）
+  const Z9 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const PST = [null,
+    [Z9, Z9, Z9, Z9, Z9, Z9, Z9, [0, 0, 0, -30, -30, -30, 0, 0, 0], [0, 0, 0, -15, -15, -15, 0, 0, 0], [0, 0, 0, 0, 10, 0, 0, 0, 0]],
+    [Z9, Z9, Z9, Z9, Z9, Z9, Z9, Z9, [0, 0, 0, 0, 5, 0, 0, 0, 0], Z9],
+    [Z9, Z9, Z9, Z9, Z9, Z9, Z9, [-10, 0, 0, 0, 10, 0, 0, 0, -10], Z9, Z9],
+    [[-10, 0, 0, 0, 0, 0, 0, 0, -10],
+     [0, 20, 40, 30, 10, 30, 40, 20, 0],
+     [10, 30, 35, 45, 40, 45, 35, 30, 10],
+     [10, 25, 30, 40, 40, 40, 30, 25, 10],
+     [5, 20, 30, 35, 40, 35, 30, 20, 5],
+     [5, 15, 25, 30, 35, 30, 25, 15, 5],
+     [0, 10, 15, 20, 20, 20, 15, 10, 0],
+     [0, 5, 10, 10, 10, 10, 10, 5, 0],
+     [-5, 0, 0, 0, -20, 0, 0, 0, -5],
+     [-10, -15, -5, -5, -5, -5, -5, -15, -10]],
+    [[10, 15, 10, 20, 10, 20, 10, 15, 10],
+     [15, 20, 20, 30, 35, 30, 20, 20, 15],
+     [10, 15, 15, 25, 25, 25, 15, 15, 10],
+     [10, 20, 15, 25, 25, 25, 15, 20, 10],
+     [15, 20, 20, 25, 25, 25, 20, 20, 15],
+     [15, 20, 20, 25, 25, 25, 20, 20, 15],
+     [5, 10, 10, 20, 15, 20, 10, 10, 5],
+     [0, 10, 5, 15, 10, 15, 5, 10, 0],
+     [0, 10, 5, 15, 0, 15, 5, 10, 0],
+     [-10, 10, 5, 15, 0, 15, 5, 10, -10]],
+    [[10, 10, 0, -10, -15, -10, 0, 10, 10],
+     [5, 5, 0, -5, -10, -5, 0, 5, 5],
+     [5, 5, 0, -10, -15, -10, 0, 5, 5],
+     [0, 0, 0, 0, 10, 0, 0, 0, 0],
+     [0, 0, 0, 0, 15, 0, 0, 0, 0],
+     [0, 0, 5, 0, 15, 0, 5, 0, 0],
+     [0, 0, 0, 0, 10, 0, 0, 0, 0],
+     [5, 0, 10, 10, 20, 10, 10, 0, 5],
+     [0, 5, 5, 5, 5, 5, 5, 5, 0],
+     [0, 0, 5, 10, 10, 10, 5, 0, 0]],
+    [[0, 0, 0, 10, 20, 10, 0, 0, 0],
+     [60, 80, 100, 120, 130, 120, 100, 80, 60],
+     [60, 80, 100, 110, 120, 110, 100, 80, 60],
+     [50, 70, 80, 90, 100, 90, 80, 70, 50],
+     [30, 40, 50, 60, 70, 60, 50, 40, 30],
+     [10, 0, 20, 0, 25, 0, 20, 0, 10],
+     [0, 0, 0, 0, 10, 0, 0, 0, 0],
+     Z9, Z9, Z9]
+  ];
+  const pv = [];
+  for (let i = 0; i < 15; i++) {
+    const a = new Int16Array(90), p = i - 7, ty = Math.abs(p);
+    if (ty) for (let sq = 0; sq < 90; sq++) {
+      const r = (sq / 9) | 0, c = sq % 9;
+      a[sq] = p > 0 ? VAL[ty] + PST[ty][r][c] : -(VAL[ty] + PST[ty][9 - r][c]);
+    }
+    pv.push(a);
+  }
+
+  // Zobrist 雜湊
+  let seed = 2463534242;
+  function rnd() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed | 0; }
+  const zl = new Int32Array(15 * 90), zh = new Int32Array(15 * 90);
+  for (let i = 0; i < 15 * 90; i++) { zl[i] = rnd(); zh[i] = rnd(); }
+  const zsl = rnd(), zsh = rnd();
+
+  function setPosition(arr, s) {
+    for (let i = 0; i < 90; i++) board[i] = arr[i];
+    side = s; sp = 0; score = 0; hl = 0; hh = 0;
+    for (let i = 0; i < 90; i++) {
+      const p = board[i];
+      if (p) { score += pv[p + 7][i]; hl ^= zl[(p + 7) * 90 + i]; hh ^= zh[(p + 7) * 90 + i]; }
+    }
+    if (s < 0) { hl ^= zsl; hh ^= zsh; }
+  }
+
+  function make(m) {
+    const f = m >> 7, t = m & 127, p = board[f], c = board[t];
+    capStack[sp] = c; hlStack[sp] = hl; hhStack[sp] = hh; scStack[sp] = score; sp++;
+    if (c) { score -= pv[c + 7][t]; hl ^= zl[(c + 7) * 90 + t]; hh ^= zh[(c + 7) * 90 + t]; }
+    score += pv[p + 7][t] - pv[p + 7][f];
+    hl ^= zl[(p + 7) * 90 + f] ^ zl[(p + 7) * 90 + t] ^ zsl;
+    hh ^= zh[(p + 7) * 90 + f] ^ zh[(p + 7) * 90 + t] ^ zsh;
+    board[t] = p; board[f] = 0; side = -side;
+  }
+  function undo(m) {
+    sp--;
+    const f = m >> 7, t = m & 127;
+    board[f] = board[t]; board[t] = capStack[sp];
+    hl = hlStack[sp]; hh = hhStack[sp]; score = scStack[sp]; side = -side;
+  }
+  function makeNull() {
+    capStack[sp] = 0; hlStack[sp] = hl; hhStack[sp] = hh; scStack[sp] = score; sp++;
+    hl ^= zsl; hh ^= zsh; side = -side;
+  }
+  function undoNull() { sp--; hl = hlStack[sp]; hh = hhStack[sp]; side = -side; }
+
+  // 走法產生（不檢查自己是否被將）
+  let _ms, _s, _co;
+  function add(f, t) {
+    const q = board[t];
+    if (q === 0) { if (!_co) _ms.push(f << 7 | t); }
+    else if ((q > 0) !== (_s > 0)) _ms.push(f << 7 | t);
+  }
+  const DR = [-1, 1, 0, 0], DC = [0, 0, -1, 1];
+  const NM = [[-2, -1, -1, 0], [-2, 1, -1, 0], [2, -1, 1, 0], [2, 1, 1, 0], [-1, -2, 0, -1], [1, -2, 0, -1], [-1, 2, 0, 1], [1, 2, 0, 1]];
+  const DG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  function gen(capsOnly) {
+    const ms = [], s = side;
+    _ms = ms; _s = s; _co = capsOnly;
+    for (let sq = 0; sq < 90; sq++) {
+      const p = board[sq];
+      if (p === 0 || (p > 0) !== (s > 0)) continue;
+      const ty = p * s, r = (sq / 9) | 0, c = sq - r * 9;
+      let nr, nc, d;
+      switch (ty) {
+        case 1:
+          for (d = 0; d < 4; d++) {
+            nr = r + DR[d]; nc = c + DC[d];
+            if (nc < 3 || nc > 5) continue;
+            if (s > 0 ? (nr < 7 || nr > 9) : (nr < 0 || nr > 2)) continue;
+            add(sq, nr * 9 + nc);
+          }
+          break;
+        case 2:
+          for (d = 0; d < 4; d++) {
+            nr = r + DG[d][0]; nc = c + DG[d][1];
+            if (nc < 3 || nc > 5) continue;
+            if (s > 0 ? (nr < 7 || nr > 9) : (nr < 0 || nr > 2)) continue;
+            add(sq, nr * 9 + nc);
+          }
+          break;
+        case 3:
+          for (d = 0; d < 4; d++) {
+            nr = r + DG[d][0] * 2; nc = c + DG[d][1] * 2;
+            if (nc < 0 || nc > 8) continue;
+            if (s > 0 ? (nr < 5 || nr > 9) : (nr < 0 || nr > 4)) continue;
+            if (board[(r + DG[d][0]) * 9 + c + DG[d][1]] !== 0) continue;
+            add(sq, nr * 9 + nc);
+          }
+          break;
+        case 4:
+          for (d = 0; d < 8; d++) {
+            nr = r + NM[d][0]; nc = c + NM[d][1];
+            if (nr < 0 || nr > 9 || nc < 0 || nc > 8) continue;
+            if (board[(r + NM[d][2]) * 9 + c + NM[d][3]] !== 0) continue;
+            add(sq, nr * 9 + nc);
+          }
+          break;
+        case 5:
+          for (d = 0; d < 4; d++) {
+            nr = r + DR[d]; nc = c + DC[d];
+            while (nr >= 0 && nr <= 9 && nc >= 0 && nc <= 8) {
+              const t = nr * 9 + nc;
+              add(sq, t);
+              if (board[t] !== 0) break;
+              nr += DR[d]; nc += DC[d];
+            }
+          }
+          break;
+        case 6:
+          for (d = 0; d < 4; d++) {
+            nr = r + DR[d]; nc = c + DC[d];
+            while (nr >= 0 && nr <= 9 && nc >= 0 && nc <= 8 && board[nr * 9 + nc] === 0) {
+              if (!capsOnly) ms.push(sq << 7 | (nr * 9 + nc));
+              nr += DR[d]; nc += DC[d];
+            }
+            nr += DR[d]; nc += DC[d];
+            while (nr >= 0 && nr <= 9 && nc >= 0 && nc <= 8) {
+              const q = board[nr * 9 + nc];
+              if (q !== 0) { if ((q > 0) !== (s > 0)) ms.push(sq << 7 | (nr * 9 + nc)); break; }
+              nr += DR[d]; nc += DC[d];
+            }
+          }
+          break;
+        case 7:
+          nr = r - s;
+          if (nr >= 0 && nr <= 9) add(sq, nr * 9 + c);
+          if (s > 0 ? r <= 4 : r >= 5) {
+            if (c > 0) add(sq, sq - 1);
+            if (c < 8) add(sq, sq + 1);
+          }
+          break;
+      }
+    }
+    return ms;
+  }
+
+  function kingSq(s) {
+    const base = s > 0 ? 63 : 0;
+    for (let r = 0; r < 3; r++) for (let c = 3; c < 6; c++) if (board[base + r * 9 + c] === s) return base + r * 9 + c;
+    return -1;
+  }
+  // s 方的帥是否被攻擊（含將帥對面）
+  function inCheck(s) {
+    const k = kingSq(s);
+    if (k < 0) return true;
+    const kr = (k / 9) | 0, kc = k - kr * 9, e = -s;
+    for (let d = 0; d < 4; d++) {
+      let nr = kr + DR[d], nc = kc + DC[d], cnt = 0;
+      while (nr >= 0 && nr <= 9 && nc >= 0 && nc <= 8) {
+        const p = board[nr * 9 + nc];
+        if (p !== 0) {
+          if (cnt === 0) {
+            if (p === e * 5 || (p === e && d < 2)) return true;
+            cnt = 1;
+          } else {
+            if (p === e * 6) return true;
+            break;
+          }
+        }
+        nr += DR[d]; nc += DC[d];
+      }
+    }
+    const pr = kr - s; // 對方兵在帥的前方
+    if (pr >= 0 && pr <= 9 && board[pr * 9 + kc] === e * 7) return true;
+    if (kc > 0 && board[k - 1] === e * 7) return true;
+    if (kc < 8 && board[k + 1] === e * 7) return true;
+    for (let d = 0; d < 8; d++) {
+      const dr = NM[d][0], dc = NM[d][1], nr = kr + dr, nc = kc + dc;
+      if (nr < 0 || nr > 9 || nc < 0 || nc > 8) continue;
+      if (board[nr * 9 + nc] !== e * 4) continue;
+      const lr = (dr === 2 || dr === -2) ? kr + dr / 2 : nr;
+      const lc = (dc === 2 || dc === -2) ? kc + dc / 2 : nc;
+      if (board[lr * 9 + lc] === 0) return true;
+    }
+    return false;
+  }
+
+  function legalMoves() {
+    const ms = gen(false), out = [], s = side;
+    for (let i = 0; i < ms.length; i++) {
+      make(ms[i]);
+      if (!inCheck(s)) out.push(ms[i]);
+      undo(ms[i]);
+    }
+    return out;
+  }
+
+  // ---------- 搜尋 ----------
+  const TTN = 1 << 18, TTM = TTN - 1;
+  const ttK1 = new Int32Array(TTN), ttK2 = new Int32Array(TTN), ttSc = new Int32Array(TTN), ttMv = new Int16Array(TTN), ttDp = new Int8Array(TTN), ttFl = new Int8Array(TTN);
+  const hist = new Int32Array(16384), killers = new Int32Array(256);
+  let nodes = 0, stopTime = 0, stopped = false;
+
+  function ttStore(depth, flag, s, m, ply) {
+    const i = hl & TTM;
+    if (s > MATE - 1000) s += ply; else if (s < -MATE + 1000) s -= ply;
+    ttK1[i] = hl; ttK2[i] = hh; ttSc[i] = s; ttMv[i] = m; ttDp[i] = depth; ttFl[i] = flag;
+  }
+  function hasMajor(s) {
+    for (let i = 0; i < 90; i++) { const t = board[i] * s; if (t >= 4 && t <= 6) return true; }
+    return false;
+  }
+  function order(ms, ttm, ply) {
+    const k1 = killers[ply * 2], k2 = killers[ply * 2 + 1];
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i], c = board[m & 127];
+      let sc;
+      if (m === ttm) sc = 1000000;
+      else if (c !== 0) sc = 20000 + VAL[c < 0 ? -c : c] * 10 - (AV[Math.abs(board[m >> 7])] / 10 | 0) + (c === 1 || c === -1 ? 500000 : 0);
+      else if (m === k1) sc = 9001;
+      else if (m === k2) sc = 9000;
+      else sc = hist[m];
+      ms[i] = sc * 16384 + m;
+    }
+    ms.sort(function (a, b) { return b - a; });
+    for (let i = 0; i < ms.length; i++) ms[i] = ms[i] % 16384;
+  }
+
+  function quiesce(alpha, beta, ply) {
+    if ((++nodes & 2047) === 0 && Date.now() > stopTime) stopped = true;
+    if (stopped) return 0;
+    const stand = side * score;
+    if (stand >= beta) return stand;
+    if (stand > alpha) alpha = stand;
+    if (ply > 60) return stand;
+    const ms = gen(true), s = side;
+    order(ms, 0, 0);
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      make(m);
+      if (inCheck(s)) { undo(m); continue; }
+      const v = -quiesce(-beta, -alpha, ply + 1);
+      undo(m);
+      if (stopped) return 0;
+      if (v > alpha) { alpha = v; if (v >= beta) return v; }
+    }
+    return alpha;
+  }
+
+  function search(depth, alpha, beta, ply, allowNull) {
+    if ((++nodes & 2047) === 0 && Date.now() > stopTime) stopped = true;
+    if (stopped) return 0;
+    for (let i = sp - 1; i >= 0; i--) { // 重複局面視為和
+      if (capStack[i] !== 0) break;
+      if (hlStack[i] === hl && hhStack[i] === hh) return 0;
+    }
+    if (ply > 60) return side * score;
+    const s = side, chk = inCheck(s);
+    if (chk) depth++;
+    if (depth <= 0) return quiesce(alpha, beta, ply);
+    const idx = hl & TTM;
+    let ttm = 0;
+    if (ttK1[idx] === hl && ttK2[idx] === hh) {
+      ttm = ttMv[idx];
+      if (ttDp[idx] >= depth) {
+        let v = ttSc[idx];
+        if (v > MATE - 1000) v -= ply; else if (v < -MATE + 1000) v += ply;
+        const f = ttFl[idx];
+        if (f === 0) return v;
+        if (f === 1 && v >= beta) return v;
+        if (f === 2 && v <= alpha) return v;
+      }
+    }
+    if (allowNull && !chk && depth >= 3 && beta < MATE - 1000 && hasMajor(s)) {
+      makeNull();
+      const v = -search(depth - 3, -beta, -beta + 1, ply + 1, false);
+      undoNull();
+      if (stopped) return 0;
+      if (v >= beta && v < MATE - 1000) return beta;
+    }
+    const ms = gen(false);
+    order(ms, ttm, ply);
+    let best = -MATE * 2, bestM = 0, legal = 0, flag = 2;
+    for (let i = 0; i < ms.length; i++) {
+      const m = ms[i];
+      make(m);
+      if (inCheck(s)) { undo(m); continue; }
+      legal++;
+      let v;
+      if (legal === 1) v = -search(depth - 1, -beta, -alpha, ply + 1, true);
+      else {
+        v = -search(depth - 1, -alpha - 1, -alpha, ply + 1, true);
+        if (v > alpha && v < beta) v = -search(depth - 1, -beta, -alpha, ply + 1, true);
+      }
+      undo(m);
+      if (stopped) return 0;
+      if (v > best) {
+        best = v; bestM = m;
+        if (v > alpha) {
+          alpha = v; flag = 0;
+          if (v >= beta) {
+            flag = 1;
+            if (board[m & 127] === 0) {
+              if (killers[ply * 2] !== m) { killers[ply * 2 + 1] = killers[ply * 2]; killers[ply * 2] = m; }
+              hist[m] = Math.min(8000, hist[m] + depth * depth);
+            }
+            break;
+          }
+        }
+      }
+    }
+    if (legal === 0) return -MATE + ply; // 無子可動（將死或困斃）皆判負
+    ttStore(depth, flag, best, bestM, ply);
+    return best;
+  }
+
+  function pvLine(first, max) {
+    const line = [], made = [];
+    let m = first;
+    while (m && line.length < max) {
+      if (legalMoves().indexOf(m) < 0) break;
+      line.push(m); make(m); made.push(m);
+      const i = hl & TTM;
+      m = (ttK1[i] === hl && ttK2[i] === hh) ? ttMv[i] : 0;
+    }
+    for (let i = made.length - 1; i >= 0; i--) undo(made[i]);
+    return line;
+  }
+
+  // opts: {time 毫秒, maxDepth, noise 隨機幅度, exclude 不可選的走法}
+  function think(opts) {
+    opts = opts || {};
+    const time = opts.time || 500, maxDepth = opts.maxDepth || 40, noise = opts.noise || 0, exclude = opts.exclude || [];
+    stopTime = Date.now() + time; stopped = false; nodes = 0;
+    hist.fill(0); killers.fill(0);
+    let root = legalMoves().filter(function (m) { return exclude.indexOf(m) < 0; });
+    if (!root.length) return { best: 0, score: -MATE, pv: [], depth: 0 };
+    order(root, 0, 0);
+    let best = root[0], bestScore = side * score, depthDone = 0, finalScores = null;
+    for (let d = 1; d <= maxDepth; d++) {
+      let alpha = -MATE - 1; const beta = MATE + 1;
+      let curBest = 0, curScore = -MATE * 2, done = 0;
+      const scores = [];
+      for (let i = 0; i < root.length; i++) {
+        const m = root[i];
+        make(m);
+        let v;
+        if (i === 0 || noise) v = -search(d - 1, -beta, -alpha, 1, true);
+        else {
+          v = -search(d - 1, -alpha - 1, -alpha, 1, true);
+          if (v > alpha) v = -search(d - 1, -beta, -alpha, 1, true);
+        }
+        undo(m);
+        if (stopped) break;
+        done++; scores.push(v);
+        if (v > curScore) { curScore = v; curBest = m; }
+        if (!noise && v > alpha) alpha = v;
+      }
+      if (stopped) {
+        if (done >= 1 && !noise && curBest) { best = curBest; bestScore = curScore; }
+        break;
+      }
+      best = curBest; bestScore = curScore; depthDone = d;
+      if (noise) finalScores = { moves: root.slice(), scores: scores };
+      const bi = root.indexOf(best);
+      root.splice(bi, 1); root.unshift(best);
+      ttStore(d, 0, bestScore, best, 0);
+      if (bestScore > MATE - 200 || bestScore < -MATE + 200) break;
+      if (root.length === 1 && d >= 2) break;
+    }
+    if (noise && finalScores) {
+      let bv = -Infinity;
+      for (let i = 0; i < finalScores.moves.length; i++) {
+        const v = finalScores.scores[i] + (Math.random() * 2 - 1) * noise;
+        if (v > bv) { bv = v; best = finalScores.moves[i]; bestScore = finalScores.scores[i]; }
+      }
+    }
+    return { best: best, score: bestScore, pv: pvLine(best, 5), depth: depthDone };
+  }
+
+  function perft(d) {
+    if (d === 0) return 1;
+    const ms = legalMoves();
+    if (d === 1) return ms.length;
+    let n = 0;
+    for (let i = 0; i < ms.length; i++) { make(ms[i]); n += perft(d - 1); undo(ms[i]); }
+    return n;
+  }
+
+  // ---------- 記譜與講解 ----------
+  const NAMES = { '1': ['', '帥', '仕', '相', '傌', '俥', '炮', '兵'], '-1': ['', '將', '士', '象', '馬', '車', '包', '卒'] };
+  function pieceName(p) { return NAMES[p > 0 ? 1 : -1][Math.abs(p)]; }
+  function notate(m) {
+    const f = m >> 7, t = m & 127, p = board[f], s = p > 0 ? 1 : -1, ty = p * s;
+    const fr = (f / 9) | 0, fc = f % 9, tr = (t / 9) | 0, tc = t % 9;
+    const num = function (n) { return (s > 0 ? '一二三四五六七八九' : '１２３４５６７８９')[n - 1]; };
+    const col = function (c) { return s > 0 ? 9 - c : c + 1; };
+    const name = NAMES[s][ty];
+    const same = [];
+    for (let r = 0; r < 10; r++) if (board[r * 9 + fc] === p) same.push(r);
+    let head;
+    if (same.length > 1 && ty !== 2 && ty !== 3) {
+      if (s < 0) same.reverse();
+      const lab = same.length === 2 ? ['前', '後'] : same.length === 3 ? ['前', '中', '後'] : ['前', '二', '三', '四', '五'];
+      head = lab[same.indexOf(fr)] + name;
+    } else head = name + num(col(fc));
+    if (tr === fr) return head + '平' + num(col(tc));
+    const dir = (s > 0 ? tr < fr : tr > fr) ? '進' : '退';
+    if (ty === 2 || ty === 3 || ty === 4) return head + dir + num(col(tc));
+    return head + dir + num(Math.abs(tr - fr));
+  }
+
+  function pseudo(by) { const s0 = side; side = by; const ms = gen(false); side = s0; return ms; }
+  // by 方有哪些子能吃到 sq（sq 上必須有子）
+  function attackers(sq, by) {
+    const p = board[sq];
+    let flipped = false;
+    if (p !== 0 && (p > 0) === (by > 0)) { board[sq] = -p; flipped = true; }
+    const ms = pseudo(by), res = [];
+    for (let i = 0; i < ms.length; i++) if ((ms[i] & 127) === sq) res.push(ms[i] >> 7);
+    if (flipped) board[sq] = p;
+    return res;
+  }
+  // by 方正在「捉」的對方棋子：無根，或可用較小的子去吃
+  function threats(by) {
+    const ms = pseudo(by), map = {};
+    for (let i = 0; i < ms.length; i++) {
+      const t = ms[i] & 127;
+      if (board[t] !== 0) (map[t] = map[t] || []).push(ms[i] >> 7);
+    }
+    const res = [];
+    for (const k in map) {
+      const t = +k, ty = Math.abs(board[t]);
+      if (ty === 1) continue;
+      let minA = 99999;
+      for (let i = 0; i < map[k].length; i++) minA = Math.min(minA, AV[Math.abs(board[map[k][i]])]);
+      const defended = attackers(t, -by).length > 0;
+      if (!defended || minA < VAL[ty] - 50) res.push(t);
+    }
+    return res;
+  }
+  function quickMate() { // 輪走方是否能在兩步內將死對方
+    const r = think({ time: 120, maxDepth: 3 });
+    return r.score > MATE - 100;
+  }
+  function positional(ty, f, t, s) {
+    const fr = (f / 9) | 0, fc = f % 9, tr = (t / 9) | 0, tc = t % 9;
+    const home = s > 0 ? 9 : 0;
+    switch (ty) {
+      case 5: return fr === home && (fc === 0 || fc === 8) ? '出車：車是威力最大的子，越早開出來越好' : '車佔要道，擴大活動範圍';
+      case 4: return fr === home ? '跳馬出動，同時保護前面的兵卒' : '馬往前躍，靠近攻擊位置';
+      case 6: return tc === 4 && fc !== 4 ? '架中炮，牽制中路' : '調整炮位，尋找炮架';
+      case 7:
+        if (s > 0 ? (fr === 5 && tr === 4) : (fr === 4 && tr === 5)) return '兵卒過河後可以橫走，威力加倍';
+        if (fc === 2 || fc === 6) return '挺兵活通馬路，讓馬有路可跳';
+        if (fc === 4) return '衝中兵，從中路推進';
+        return '挺兵前進，爭取空間';
+      case 2: return '補士，加強將帥的防守';
+      case 3: return '飛相（象），鞏固陣形';
+      default: return '移動將帥，避開攻擊線';
+    }
+  }
+  // 在走 m 之前呼叫。me／op 是走子方與對手的稱呼；sc 是走子方視角的評分（可省略）
+  function explain(m, me, op, sc) {
+    const out = [], s = side, f = m >> 7, t = m & 127, p = board[f], ty = Math.abs(p), cap = board[t];
+    const wasCheck = inCheck(s);
+    const thrB = threats(s), oppB = threats(-s);
+    let oppMateB = false;
+    if (!wasCheck) { makeNull(); oppMateB = quickMate(); undoNull(); }
+    make(m);
+    const givesCheck = inCheck(-s);
+    const thrA = threats(s), oppA = threats(-s);
+    const recapture = cap ? attackers(t, -s).length > 0 : false;
+    let myMate = false, oppMateA = false;
+    if (!givesCheck) { makeNull(); myMate = quickMate(); undoNull(); }
+    if (oppMateB) oppMateA = quickMate();
+    undo(m);
+    if (sc != null && sc > MATE - 100) {
+      const n = Math.ceil((MATE - sc) / 2);
+      out.push(n <= 1 ? '這步直接將死' + op : '連將殺：' + n + ' 步內可以將死' + op);
+    }
+    if (cap) {
+      const v = pieceName(cap), cv = VAL[Math.abs(cap)];
+      if (!recapture) out.push('白吃' + op + '的' + v + '（' + op + '吃不回來）');
+      else if (cv > VAL[ty] + 50) out.push('用' + pieceName(p) + '換' + op + '的' + v + '，子力佔便宜');
+      else if (cv >= VAL[ty] - 50) out.push('兌掉' + op + '的' + v);
+      else out.push('吃' + op + '的' + v);
+    }
+    if (wasCheck) out.push('解除將軍');
+    if (givesCheck && !(sc != null && sc > MATE - 100)) out.push('將軍');
+    if (myMate && !(sc != null && sc > MATE - 100)) out.push('下一步威脅將死' + op + '（要殺）');
+    if (oppMateB && !oppMateA) out.push('化解了' + op + '的殺著');
+    const newT = thrA.filter(function (x) { return thrB.indexOf(x) < 0 && x !== t; });
+    newT.sort(function (a, b) { return VAL[Math.abs(board[b])] - VAL[Math.abs(board[a])]; });
+    if (newT.length >= 2 && VAL[Math.abs(board[newT[1]])] >= 200) out.push('同時捉' + op + '的' + pieceName(board[newT[0]]) + '和' + pieceName(board[newT[1]]) + '（捉雙），' + op + '只能救一個');
+    else if (newT.length === 1) out.push('捉' + op + '的' + pieceName(board[newT[0]]));
+    if (oppB.indexOf(f) >= 0 && oppA.indexOf(t) < 0) out.push(me + '的' + pieceName(p) + '原本被捉，這步躲開了');
+    else {
+      const saved = oppB.filter(function (x) { return x !== f && x !== t && oppA.indexOf(x) < 0; });
+      if (saved.length) out.push('保住被捉的' + pieceName(board[saved[0]]));
+    }
+    if (!out.length) out.push(positional(ty, f, t, s));
+    return out.join('；');
+  }
+
+  return {
+    MATE: MATE, board: board, setPosition: setPosition, make: make, undo: undo,
+    legalMoves: legalMoves, inCheck: inCheck, think: think, perft: perft,
+    notate: notate, explain: explain, pieceName: pieceName, kingSq: kingSq,
+    side: function () { return side; }, score: function () { return score; }
+  };
+}
+
+// 題目與課程資料。局面寫法：大寫紅方、小寫黑方；K帥 A仕 B相 N傌 R俥 C炮 P兵；
+// 後面是位置，a–i 為由左到右九條線（紅方視角），0–9 為由紅方底線往上數的橫線。
+function parsePos(s) {
+  const b = new Array(90).fill(0), T = 'KABNRCP';
+  s.split(/[\s|]+/).filter(Boolean).forEach(function (t) {
+    const ch = t[0], ty = T.indexOf(ch.toUpperCase()) + 1, c = 'abcdefghi'.indexOf(t[1]), r = 9 - (+t[2]);
+    b[r * 9 + c] = ch === ch.toUpperCase() ? ty : -ty;
+  });
+  return b;
+}
+
+// group: kill = 限定步數內將死（n 為步數）；end = 與電腦下到贏為止（limit 為步數上限）
+const PUZZLES = [
+  { id: 'k01', group: 'kill', name: '雙車錯', n: 1, pos: 'Kd0 Rh8 Rg3 | ke9 pa6 rb1',
+    teach: '兩隻車一隻封住一條橫線，另一隻去將軍，對方的將無處可逃。', hint: '一隻車已經管住將前面那條橫線，另一隻車到底線將軍。' },
+  { id: 'k02', group: 'kill', name: '雙車錯（連將）', n: 2, pos: 'Kd0 Rh3 Rg4 | ke9 pa6 pc6 rb1',
+    teach: '兩隻車輪流將軍，一步一步把將逼到沒有路。', hint: '先用一隻車在中路將軍，把將趕到旁邊，再用另一隻車補上。' },
+  { id: 'k03', group: 'kill', name: '白臉將', n: 1, pos: 'Ke0 Rb2 | kf9 pa6 pc6 pi6',
+    teach: '將帥不能在同一條直線上面對面。你的帥佔住一條通暢的直線，就等於多了一隻車幫忙封路。', hint: '你的帥已經封住中路，車只要到將所在的那條直線將軍。' },
+  { id: 'k04', group: 'kill', name: '重炮', n: 1, pos: 'Kd0 Ce5 Cb3 | ke9 ad9 af9 bc9 bg9 rh1 pa6',
+    teach: '兩隻炮疊在同一條線上，前炮當後炮的炮架。對方墊子進來擋，前炮又多了炮架，照樣將軍。', hint: '把另一隻炮也擺到中路，放在前炮的後面。' },
+  { id: 'k05', group: 'kill', name: '重炮（先趕將）', n: 2, pos: 'Kf0 Rb2 Ce5 Ch3 | kd9 af9 pa6 pc6',
+    teach: '將不在中路時，先用車把它趕回中路，再疊上第二隻炮。', hint: '先用車在將所在的直線將軍，它只能回到中路。' },
+  { id: 'k06', group: 'kill', name: '馬後炮（炮到位）', n: 1, pos: 'Kd0 Ne7 Cb4 | ke9 ba7 rh2 pa6',
+    teach: '馬和將在同一條線上隔一格，馬管住將的兩側，炮在馬後面借馬當炮架將軍。', hint: '馬已經站好位置，把炮平到馬的正後方。' },
+  { id: 'k07', group: 'kill', name: '馬後炮（馬跳入）', n: 1, pos: 'Kd0 Ce4 Nc6 | ke9 ba7 rh2 pa6',
+    teach: '炮先對準將，中間沒有炮架還不算將軍。馬跳進炮和將之間，既當炮架又封住將的去路。', hint: '讓馬跳到炮和將之間、離將隔一格的位置。' },
+  { id: 'k08', group: 'kill', name: '馬後炮（橫線）', n: 2, pos: 'Kd0 Nb6 Cb2 | ke9 ad9 af9 pa6 pc6',
+    teach: '馬後炮不只發生在直線上。馬先將軍把將趕上去，炮再到馬的旁邊，沿橫線借馬將軍。', hint: '馬先臥槽將軍，將只能往前一步，然後把炮升到和馬同一條橫線。' },
+  { id: 'k09', group: 'kill', name: '臥槽馬', n: 1, pos: 'Kd0 Rh8 Nb6 | ke9 ad9 af9 bg9 pa6 rb1',
+    teach: '馬跳到對方底象前一格的位置（臥槽）可以直接將軍，還同時盯著底線的車位。配合車封住將的出路就是殺棋。', hint: '車已經封住將上方的橫線，馬跳去將軍。' },
+  { id: 'k10', group: 'kill', name: '臥槽馬（車馬配合）', n: 2, pos: 'Kd0 Rh1 Nb6 | ke9 ad9 af9 bc9 pa6 pc6',
+    teach: '馬先臥槽將軍，將被自己的士擋住只能往前走，車再從旁邊補一將。', hint: '第一步用馬將軍，第二步車升到將所在的橫線。' },
+  { id: 'k11', group: 'kill', name: '掛角馬', n: 1, pos: 'Kd0 Rb8 Ng5 | ke9 ad9 af9 bc9 pa6',
+    teach: '馬跳到九宮的斜角（掛角）將軍，士吃不到它。將被自己的雙士卡住時，掛角馬特別致命。', hint: '找一個九宮角上的位置讓馬將軍，注意馬腳不能被擋。' },
+  { id: 'k12', group: 'kill', name: '釣魚馬', n: 1, pos: 'Kd0 Ng7 Rb4 | ke9 af9 bg9 pa6 pc6',
+    teach: '馬站在對方三路或七路的卒林位置（釣魚馬），同時管住將前面和旁邊的兩個點，車再沉底將軍就成殺。', hint: '馬已經管住將的兩個出口，車沉到底線。' },
+  { id: 'k13', group: 'kill', name: '八角馬', n: 1, pos: 'Ke0 Nf7 Pc8 | kd9 af9 pa6 pi6',
+    teach: '馬和將分別站在九宮的對角，將能走的兩個點正好都在馬口，這時任何一個將軍都是殺棋。', hint: '將能走的兩格都被馬看住了，用兵去將軍，馬會保護兵。' },
+  { id: 'k14', group: 'kill', name: '窩心馬悶殺', n: 1, pos: 'Kd0 Nb6 | ke9 ad9 af9 ne8 rh2 pa6',
+    teach: '對方的馬退到九宮中心（窩心馬）會堵死自己的將。這時只要一隻馬將軍，將就動彈不得。', hint: '將的四周全被自己的子堵住，馬跳去將軍就結束。' },
+  { id: 'k15', group: 'kill', name: '悶宮', n: 1, pos: 'Kd0 Ci4 | ke9 ae8 af9 bc9 ra2 pa6',
+    teach: '炮沉到底線，借對方自己的士當炮架將軍，將被雙士悶在裡面出不來。', hint: '炮沿著邊線直接沉到底。' },
+  { id: 'k16', group: 'kill', name: '鐵門栓', n: 1, pos: 'Kf0 Ce5 Rf3 | ke9 ad9 ae8 be7 bc9 rb2 ch7',
+    teach: '中炮牽制住對方中心的士，帥佔住肋道，車順著肋道直插底線。將不敢吃車，士也動不了。', hint: '車沿著帥所在的那條直線一路衝到底。' },
+  { id: 'k17', group: 'kill', name: '天地炮', n: 1, pos: 'Ke0 Ce4 Ca9 Rd3 | ke9 ad9 ae8 be7 bc9 rh2 pa6',
+    teach: '一隻炮在中路牽制中士，一隻炮在底線牽制底士，兩個士都不能動，車就可以直接吃士將軍。', hint: '兩個士都被炮牽制，用車吃掉底線的士。' },
+  { id: 'k18', group: 'kill', name: '大刀剜心', n: 1, pos: 'Kd0 Ng7 Re3 Ce1 | ke9 ae8 af9 pa6',
+    teach: '車直接吃掉九宮中心的士。看起來是送車，但將吃會進馬口，士吃會被後面的炮將軍，誰都吃不了。', hint: '用車吃掉中心的士，然後數一數對方有誰能吃回來。' },
+
+  { id: 'e01', group: 'end', name: '單兵擒王', limit: 15, pos: 'Kf0 Pd6 | ke9',
+    teach: '一個還沒到底的兵就能贏光桿將。帥先佔一條肋道幫忙封路，兵走到將的側前方，讓將無路可走（困斃也算贏）。', hint: '帥管住一條直線，兵不要衝到底線，停在九宮裡將的斜前方。' },
+  { id: 'e02', group: 'end', name: '單車擒王', limit: 10, pos: 'Kd0 Ra2 | ke8',
+    teach: '車配合帥的白臉將，幾步就能將死光桿將。', hint: '帥封住一條直線，車去將軍，把將逼到角落。' },
+  { id: 'e03', group: 'end', name: '單馬擒王', limit: 15, pos: 'Kf0 Nc4 | ke9',
+    teach: '單馬也能贏光桿將，靠的是帥封路加上馬控制將的落點，最後讓將無路可走。', hint: '帥佔住肋道，馬去控制將能走的格子，不一定要將軍。' },
+  { id: 'e04', group: 'end', name: '單車勝雙士', limit: 20, pos: 'Kd0 Rb5 | ke9 ad9 af9',
+    teach: '單車必勝雙士。車配合帥，先逼士離位再吃掉，或直接利用白臉將成殺。', hint: '帥和車各佔一條肋道，讓士和將互相擋路。' },
+  { id: 'e05', group: 'end', name: '單車勝雙象', limit: 30, pos: 'Kd0 Rb5 | ke9 bc9 bg9',
+    teach: '單車必勝雙象。象守不住將的近身位置，車配合帥逐步壓縮。', hint: '先讓帥佔中路或肋道，車再從側面將軍。' },
+  { id: 'e06', group: 'end', name: '單車勝單士象', limit: 25, pos: 'Kd0 Rb5 | ke9 ad9 bg9',
+    teach: '單士單象防不住車。找機會先吃掉一個，剩下的就容易了。', hint: '用車捉士或捉象，同時帶著將軍的威脅。' },
+  { id: 'e07', group: 'end', name: '馬兵勝雙士', limit: 35, pos: 'Kd0 Nc4 Pe5 | kf9 ae8 ad9',
+    teach: '馬加一個高兵可以贏雙士。兵慢慢靠近九宮，馬找位置配合，兵不要太早衝到底線。', hint: '兵先過到九宮旁邊，馬跳到能同時威脅士和將的位置。' },
+  { id: 'e08', group: 'end', name: '炮兵仕勝雙士', limit: 25, pos: 'Ke0 Ad0 Cb2 Pe5 | kf9 ae8 ad9',
+    teach: '炮需要炮架。留著自己的仕當炮架，兵逼近九宮，炮在後面借子將軍。', hint: '把炮擺到將所在的直線或橫線上，再找炮架。' },
+  { id: 'e09', group: 'end', name: '車兵勝士象全', limit: 40, pos: 'Kd0 Rb5 Pg5 | ke9 ad9 af9 bc9 bg9',
+    teach: '車加高兵可以攻破士象全。兵衝到九宮邊上換掉一個士或象，車再收拾殘局。', hint: '兵先推進到象眼或士角附近，逼對方的防守子離開。' },
+  { id: 'e10', group: 'end', name: '雙兵勝雙士', limit: 35, pos: 'Kd0 Pc6 Pg6 | ke9 ad9 af9',
+    teach: '兩個高兵左右包夾可以贏雙士。兩個兵分別從兩側靠近九宮，帥佔中路或肋道助攻。', hint: '兩個兵都先走到九宮兩側的肩膀位置，不要急著換士。' },
+  { id: 'e11', group: 'end', name: '炮仕勝孤將', limit: 25, pos: 'Kd0 Cb2 Ae1 | ke9',
+    teach: '單炮沒有炮架贏不了，但只要有一個仕當炮架，就能配合帥將死光桿將。', hint: '帥封住一條直線，仕走到炮和將之間當炮架。' }
+];
+
+// steps: [走法, 說明]。走法可用記譜（黑方數字寫半形即可）或座標如 b6c8
+const LESSONS = [
+  { group: '開局', title: '中炮對屏風馬',
+    intro: '最常見的開局。紅方架中炮搶攻，黑方用兩隻馬保護中卒。先記住開局三件事：出車要快、馬要跳出來保中兵、不要同一個子連走好幾步。',
+    steps: [
+      ['炮二平五', '架中炮，直接瞄準黑方中卒，是最積極的開局。'],
+      ['馬8進7', '黑方跳馬保住中卒。'],
+      ['傌二進三', '出傌護住中兵，並替右邊的俥讓路。'],
+      ['車9平8', '黑方先出車，搶佔通路。'],
+      ['俥一平二', '俥也馬上開出來。開局前幾步就要讓車活起來。'],
+      ['馬2進3', '兩隻馬一左一右保護中卒，像屏風一樣，所以叫屏風馬。'],
+      ['兵七進一', '挺七兵，替左邊的傌開路，也壓住黑方的3路卒。'],
+      ['卒7進1', '黑方同樣挺卒，讓自己的馬有路可走。'],
+      ['俥二進六', '過河俥：壓到對方的卒林線，限制黑方的包和馬。'],
+      ['包8平9', '黑方平包邀兌，想把紅方最活躍的俥換掉。'],
+      ['俥二平三', '避開兌車並壓住黑馬，保持攻勢。'],
+      ['包9退1', '退包準備平到7路趕走紅俥。到這裡雙方子力都已出動，進入中局。']
+    ] },
+  { group: '開局', title: '順炮',
+    intro: '雙方都架中炮對攻，戰鬥很快就會爆發。重點是中兵一定要先保住。',
+    steps: [
+      ['炮二平五', '中炮開局。'],
+      ['包8平5', '黑方也架中包。兩邊的炮從同一側平到中路，稱為順炮。'],
+      ['傌二進三', '先保中兵。沒保的話，黑包打掉中兵還順便將軍。'],
+      ['馬8進7', '黑方也保住中卒。'],
+      ['俥一平二', '出直車，佔住二路通道。'],
+      ['車9進1', '黑方走橫車，準備平到肋道助攻。'],
+      ['傌八進七', '另一隻傌也跳出來，子力全面展開。'],
+      ['車9平4', '橫車過宮佔住肋道（4路、6路），是順炮常見的進攻路線。之後雙方圍繞肋道和中路爭奪。']
+    ] },
+  { group: '開局', title: '飛相局',
+    intro: '先鞏固自己再說，不急著進攻。陣形穩，適合不喜歡一開局就拼殺的人。',
+    steps: [
+      ['相三進五', '先補相鞏固中路，看對方怎麼走再決定攻法。'],
+      ['包8平5', '黑方架中包搶攻。'],
+      ['傌二進三', '跳傌保中兵。有相守在中路，中兵不怕被打。'],
+      ['馬8進7', '黑方跳馬。'],
+      ['俥一平二', '出俥。'],
+      ['車9平8', '黑方也出車。'],
+      ['傌八進七', '左傌也出動。'],
+      ['馬2進3', '雙方子力都出來了。紅方陣形穩固，之後可以挺兵、平炮慢慢擴大優勢。']
+    ] },
+  { group: '開局', title: '仙人指路',
+    intro: '第一步挺兵試探，不暴露自己要走哪一種陣形，看對方的反應再決定。',
+    steps: [
+      ['兵七進一', '挺七兵，替傌開路，也保留之後架中炮或飛相的彈性。'],
+      ['卒7進1', '黑方也挺卒，稱為對兵局。'],
+      ['傌八進七', '傌跳到兵後面的好位置。'],
+      ['馬8進7', '黑方跳馬。'],
+      ['傌二進三', '另一隻傌也出來，兩隻傌都保著中兵。'],
+      ['馬2進3', '黑方同樣雙馬出動。'],
+      ['俥一進一', '橫車：俥先升一步，之後橫著平到肋道，比等炮讓路更快。'],
+      ['象3進5', '黑方補象穩固中路。雙方平穩進入中局。']
+    ] },
+  { group: '戰術', title: '子力價值與兌子',
+    intro: '換子之前先算帳。大約的分數：車 9、炮 4.5、馬 4、士和象各 2、兵 1（過河後約 2）。車換一馬一炮差不多打平；一隻車換一隻馬就虧大了。開局炮比馬好用（炮架多），殘局馬比炮好用（炮架少）。領先時多兌子簡化局面，落後時盡量避免兌子。',
+    steps: [] },
+  { group: '戰術', title: '捉雙',
+    pos: 'Kd0 Nb6 | ke9 ad9 af9 ra7 pc6',
+    intro: '一步棋同時攻擊對方兩個子，對方只能救一個。最常見的是馬一邊將軍一邊捉車。',
+    steps: [
+      ['b6c8', '傌臥槽將軍，同時傌口對著旁邊的車。'],
+      ['e9e8', '黑方必須先應將，將只能往前走。'],
+      ['c8a7', '白吃一隻車。下棋時多留意馬能不能跳到同時攻擊兩個目標的位置。']
+    ] },
+  { group: '戰術', title: '抽將',
+    pos: 'Kf0 Re2 Ne5 | ke9 rg6 pa6',
+    intro: '前面的子走開，後面的子就將軍。對方忙著應將，走開的那個子就可以順手吃東西。',
+    steps: [
+      ['e5g6', '傌一跳開，後面的俥就將軍；傌同時吃掉黑車。'],
+      ['e9d9', '黑方只能先躲將，來不及處理那隻傌。這就是抽將得子。']
+    ] },
+  { group: '戰術', title: '牽制',
+    pos: 'Kf0 Re2 Cc2 Pc4 | ke9 ne7 rc6 pa6',
+    intro: '一個子的後面是將（或更貴的子），它就不能動，這叫被牽制。被牽制的子看起來在保護別人，其實是假的。',
+    steps: [
+      ['c2c6', '炮打車。黑馬看似保著車，但它擋在俥和將之間，一動就等於送將，所以吃不回來。'],
+      ['e9d9', '黑方把將移開解除牽制，但車已經丟了。']
+    ] },
+  { group: '戰術', title: '閃擊',
+    pos: 'Kf0 Ra5 Nc5 | ke9 ad9 af9 rh5 pa6',
+    intro: '前面的子帶著威脅走開，露出後面的子攻擊另一個目標。和抽將很像，只是露出來的攻擊對象不是將。',
+    steps: [
+      ['c5d7', '傌跳出去將軍，同時讓開橫線，後面的俥對準了黑車。'],
+      ['e9e8', '黑方必須先應將。'],
+      ['a5h5', '俥吃掉黑車。']
+    ] },
+  { group: '戰術', title: '棄子攻殺：先算對方能不能吃',
+    pos: 'Kd0 Ng7 Re3 Ce1 | ke9 ae8 af9 pa6',
+    intro: '把子送到對方嘴邊之前，逐一檢查每個能吃的子：吃了以後會不會被將軍？會不會進到你其他子的攻擊範圍？如果都不能吃，這步就不是送子而是殺棋。',
+    steps: [
+      ['e3e8', '俥吃中心士將軍。將吃俥會進傌口；底士吃俥會讓後面的炮有了炮架、直接將軍；將往旁邊走又和你的帥面對面。三條路都不通，將死。']
+    ] }
+];
+
+</script>
+<script>
+'use strict';
+const INIT = [-5,-4,-3,-2,-1,-2,-3,-4,-5, 0,0,0,0,0,0,0,0,0, 0,-6,0,0,0,0,0,-6,0, -7,0,-7,0,-7,0,-7,0,-7,
+  0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0, 7,0,7,0,7,0,7,0,7, 0,6,0,0,0,0,0,6,0, 0,0,0,0,0,0,0,0,0, 5,4,3,2,1,2,3,4,5];
+const LEVELS = [{ depth: 1, noise: 80 }, { depth: 3, noise: 20 }, { strong: true }];
+const STORE = 'xiangqi-coach-v1';
+const E = makeEngine(), RV = makeEngine(), FB = makeEngine(), PE = makeEngine(), LE = makeEngine();
+const MATE = E.MATE;
+const $ = id => document.getElementById(id);
+
+// 會保存的狀態：走過的棋步、棋力、是否提醒
+let S = { moves: [], level: 1, warn: true, solved: {}, pz: 0, ls: 0 };
+let notes = [], keys = [], caps = [], recs = [], evals = [0];
+let gameId = 0, busy = false, over = null, sel = -1, legal = [], arrows = [], hintPromise = null, hintTok = 0;
+let mode = 'play', rvPly = 0, rvFocus = null;
+
+// ---------- 背景運算（Web Worker，失敗時改在主執行緒算） ----------
+let worker = null, reqId = 0;
+const pending = new Map();
+function runLocal(mvs, opts, resolve, init) {
+  setTimeout(() => { FB.setPosition(init || INIT, 1); for (const m of mvs) FB.make(m); resolve(FB.think(opts)); }, 30);
+}
+try {
+  const src = 'const E=(' + makeEngine.toString() + ')();onmessage=function(e){var d=e.data;E.setPosition(d.init,1);for(var i=0;i<d.moves.length;i++)E.make(d.moves[i]);postMessage({id:d.id,res:E.think(d.opts)});};';
+  worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+  worker.onmessage = e => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); p.resolve(e.data.res); } };
+  worker.onerror = () => { worker = null; for (const p of pending.values()) runLocal(p.mvs, p.opts, p.resolve, p.init); pending.clear(); };
+} catch (err) { worker = null; }
+function analyze(mvs, opts, init) {
+  mvs = mvs.slice(); init = init || INIT;
+  return new Promise(resolve => {
+    if (!worker) return runLocal(mvs, opts, resolve, init);
+    const id = ++reqId;
+    pending.set(id, { resolve, mvs, opts, init });
+    worker.postMessage({ id, init: init, moves: mvs, opts });
+  });
+}
+
+// ---------- 棋盤繪製 ----------
+const X = c => 30 + c * 60, Y = r => 60 + r * 60;
+(function grid() {
+  let h = '<rect class="frame" x="24" y="54" width="492" height="552"/>';
+  for (let r = 0; r < 10; r++) h += `<line x1="30" y1="${Y(r)}" x2="510" y2="${Y(r)}"/>`;
+  for (let c = 0; c < 9; c++) {
+    if (c === 0 || c === 8) h += `<line x1="${X(c)}" y1="60" x2="${X(c)}" y2="600"/>`;
+    else h += `<line x1="${X(c)}" y1="60" x2="${X(c)}" y2="300"/><line x1="${X(c)}" y1="360" x2="${X(c)}" y2="600"/>`;
+  }
+  h += '<path d="M210 60L330 180M330 60L210 180M210 480L330 600M330 480L210 600"/>';
+  const tick = (r, c) => { // 炮位與兵位的記號
+    let s = '';
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      if ((c === 0 && dx < 0) || (c === 8 && dx > 0)) continue;
+      const x = X(c) + dx * 6, y = Y(r) + dy * 6;
+      s += `<path d="M${x + dx * 10} ${y}L${x} ${y}L${x} ${y + dy * 10}"/>`;
+    }
+    return s;
+  };
+  for (const [r, c] of [[2, 1], [2, 7], [7, 1], [7, 7], [3, 0], [3, 2], [3, 4], [3, 6], [3, 8], [6, 0], [6, 2], [6, 4], [6, 6], [6, 8]]) h += tick(r, c);
+  h += '<text class="river" x="120" y="339" text-anchor="middle" stroke="none">楚河</text><text class="river" x="420" y="339" text-anchor="middle" stroke="none">漢界</text>';
+  for (let c = 0; c < 9; c++) {
+    h += `<text class="coord" x="${X(c)}" y="36" stroke="none">${'１２３４５６７８９'[c]}</text>`;
+    h += `<text class="coord" x="${X(c)}" y="640" stroke="none">${'九八七六五四三二一'[c]}</text>`;
+  }
+  $('gridLayer').innerHTML = h;
+})();
+
+function drawBoard(eng, d) {
+  d = d || {};
+  let marks = '', pcs = '', arr = '';
+  if (d.last) for (const sq of [d.last >> 7, d.last & 127]) marks += `<circle class="last" cx="${X(sq % 9)}" cy="${Y((sq / 9) | 0)}" r="29"/>`;
+  const chkSq = eng.inCheck(eng.side()) ? eng.kingSq(eng.side()) : -1;
+  for (let sq = 0; sq < 90; sq++) {
+    const p = eng.board[sq];
+    if (!p) continue;
+    const x = X(sq % 9), y = Y((sq / 9) | 0);
+    pcs += `<g class="pc ${p > 0 ? 'r' : 'b'}${sq === d.sel ? ' sel' : ''}${sq === chkSq ? ' chk' : ''}"><circle class="disc" cx="${x}" cy="${y}" r="26"/><circle class="ring" cx="${x}" cy="${y}" r="21"/><text x="${x}" y="${y}" dy=".36em">${eng.pieceName(p)}</text></g>`;
+  }
+  for (const t of d.targets || []) {
+    const x = X(t % 9), y = Y((t / 9) | 0);
+    arr += eng.board[t] ? `<circle class="tgtcap" cx="${x}" cy="${y}" r="29"/>` : `<circle class="tgt" cx="${x}" cy="${y}" r="9"/>`;
+  }
+  for (const a of d.arrows || []) {
+    const f = a.m >> 7, t = a.m & 127;
+    const x1 = X(f % 9), y1 = Y((f / 9) | 0), x2 = X(t % 9), y2 = Y((t / 9) | 0);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, k = (len - 16) / len;
+    arr += `<line class="arrow ${a.cls}" x1="${x1}" y1="${y1}" x2="${x1 + (x2 - x1) * k}" y2="${y1 + (y2 - y1) * k}" marker-end="url(#${a.cls === 'good' ? 'ahGood' : 'ahBad'})"/>`;
+  }
+  $('markLayer').innerHTML = marks; $('pieceLayer').innerHTML = pcs; $('arrowLayer').innerHTML = arr;
+}
+
+function render() {
+  if (mode === 'review') return renderReview();
+  if (mode === 'puzzle') return renderPuzzle();
+  if (mode === 'lesson') return renderLesson();
+  drawBoard(E, {
+    sel, last: S.moves.length ? S.moves[S.moves.length - 1] : 0, arrows,
+    targets: sel >= 0 ? legal.filter(m => (m >> 7) === sel).map(m => m & 127) : []
+  });
+  const st = $('status');
+  let txt, cls = '';
+  if (over) { txt = over === 'win' ? '你贏了！' : over === 'lose' ? '這盤輸了，看看檢討找出原因' : '和棋'; cls = 'alert'; }
+  else if (E.side() < 0) { txt = '電腦思考中…'; cls = 'black'; }
+  else if (busy) txt = '分析中…';
+  else if (E.inCheck(1)) { txt = '你被將軍了，必須先應將'; cls = 'alert'; }
+  else txt = '輪到你走（紅方）· 第 ' + (S.moves.length / 2 + 1 | 0) + ' 回合';
+  st.className = 'status ' + cls; $('statusText').textContent = txt;
+  $('btnHint').disabled = busy || !!over; $('btnUndo').disabled = busy || !S.moves.length;
+}
+function coach(cls, html) { $('coach').className = 'coach ' + cls; $('coachBody').innerHTML = html; }
+
+// ---------- 對局流程 ----------
+const posKey = () => Array.prototype.join.call(E.board, ',') + E.side();
+function pushMove(m) { notes.push(E.notate(m)); caps.push(E.board[m & 127] !== 0); E.make(m); S.moves.push(m); keys.push(posKey()); }
+function popMove() { E.undo(S.moves.pop()); notes.pop(); caps.pop(); keys.pop(); }
+function repeatCount() { const k = keys[keys.length - 1]; let n = 0; for (let i = 0; i < keys.length - 1; i++) if (keys[i] === k) n++; return n; }
+function isDraw() {
+  if (repeatCount() >= 2) return true;
+  if (caps.length >= 120 && caps.slice(-120).every(c => !c)) return true;
+  return false;
+}
+const clampEval = v => Math.max(-1500, Math.min(1500, v));
+function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {} }
+function requestHint() {
+  const tok = ++hintTok, n = S.moves.length;
+  hintPromise = analyze(S.moves, { time: 500 });
+  hintPromise.then(h => { if (tok === hintTok) evals[n] = clampEval(h.score); });
+}
+function startGame(mvs) {
+  gameId++;
+  E.setPosition(INIT, 1);
+  S.moves = []; notes = []; caps = []; recs = []; evals = [0]; keys = [posKey()];
+  over = null; sel = -1; arrows = []; busy = false;
+  for (const m of mvs || []) { if (E.legalMoves().indexOf(m) < 0) break; pushMove(m); }
+  if (E.side() < 0) popMove();
+  legal = E.legalMoves();
+  if (!legal.length) over = 'lose';
+  requestHint(); save(); render();
+}
+function finish(result) {
+  over = result; busy = false; arrows = []; save();
+  const msg = result === 'win' ? '<p>漂亮，對方已經無路可走。</p>' : result === 'lose' ? '<p>你的帥被將死（或無子可動）。</p>' : '<p>局面重複或雙方久未吃子，判和。</p>';
+  coach(result === 'win' ? 'good' : 'warn', msg + '<div class="row"><button class="btn primary" id="goReview">看這盤的檢討</button><button class="btn" id="again">再下一盤</button></div>');
+  $('goReview').onclick = () => setMode('review');
+  $('again').onclick = () => { startGame([]); coach('', '<p>新的一盤開始，你先走。</p>'); };
+  render();
+}
+
+function describe(rec) { // 補上講解文字（對弈中的警告與檢討共用）
+  if (rec.bestNote != null) return;
+  RV.setPosition(INIT, 1);
+  for (let i = 0; i < rec.ply; i++) RV.make(S.moves[i]);
+  rec.bestNote = rec.best ? RV.notate(rec.best) : '';
+  rec.bestWhy = rec.best ? RV.explain(rec.best, '你', '對方', rec.bestScore) : '';
+  RV.make(rec.move);
+  rec.refNote = rec.refute ? RV.notate(rec.refute) : '';
+  rec.refWhy = rec.refute ? RV.explain(rec.refute, '對方', '你', -rec.played) : '';
+}
+function lossText(rec) {
+  if (rec.played < -MATE + 200) return '會被將死';
+  if (rec.bestScore > MATE - 200) return '錯過殺棋';
+  return '約少 ' + Math.round(rec.loss / 10) * 10 + ' 分';
+}
+function askWarning(rec) {
+  describe(rec);
+  arrows = [{ m: rec.best, cls: 'good' }];
+  if (rec.refute) arrows.push({ m: rec.refute, cls: 'bad' });
+  coach('warn', `<p>這步 <b>${rec.note}</b> 有問題（${lossText(rec)}）。</p>` +
+    (rec.refNote ? `<p>對方可以走 <b>${rec.refNote}</b>：${rec.refWhy}。</p>` : '') +
+    `<p>比較好的是 <b>${rec.bestNote}</b>：${rec.bestWhy}。</p>` +
+    '<div class="row"><button class="btn primary" id="takeBack">收回重走</button><button class="btn" id="keepIt">照原來的走</button></div>');
+  render();
+  return new Promise(res => { $('takeBack').onclick = () => res(false); $('keepIt').onclick = () => res(true); });
+}
+
+async function playerMove(m) {
+  const g = gameId, hp = hintPromise, before = S.moves.slice();
+  busy = true; arrows = []; sel = -1;
+  pushMove(m);
+  if (repeatCount() >= 2 && E.inCheck(-1)) {
+    popMove(); busy = false; legal = E.legalMoves();
+    coach('warn', '<p>不可以長將：連續將軍讓同一個局面出現第三次，請換一步。</p>');
+    return render();
+  }
+  render();
+  const rec = { ply: before.length, move: m, note: notes[notes.length - 1], best: 0, bestScore: 0, played: 0, loss: 0, refute: 0 };
+  if (!E.legalMoves().length) { recs.push(rec); evals[S.moves.length] = 1500; return finish('win'); }
+  if (isDraw()) { recs.push(rec); return finish('draw'); }
+  const h = await hp; if (g !== gameId) return;
+  const a = await analyze(S.moves, { time: S.level === 2 ? 900 : 500 }); if (g !== gameId) return;
+  let played = -a.score, bestScore = h.score, loss = 0;
+  if (h.best && h.best !== m) {
+    loss = bestScore - played;
+    if (loss >= 150) { // 用同樣深度再確認一次，避免誤報
+      const v = await analyze(before.concat([h.best]), { time: 400 }); if (g !== gameId) return;
+      bestScore = -v.score; loss = bestScore - played;
+    }
+  }
+  if (loss < 0) loss = 0;
+  Object.assign(rec, { best: h.best, bestScore, played, loss, refute: a.best });
+  if (S.warn && loss >= 200) {
+    const keep = await askWarning(rec); if (g !== gameId) return;
+    arrows = [];
+    if (!keep) {
+      popMove(); busy = false; legal = E.legalMoves();
+      coach('', '<p>已收回，請重新走這一步。</p>');
+      return render();
+    }
+  }
+  recs.push(rec); evals[S.moves.length] = clampEval(played); save();
+  coach('', '<p class="line">電腦思考中…</p>'); render();
+  await aiMove(a, g);
+}
+
+async function aiMove(a, g) {
+  const lv = LEVELS[S.level];
+  let res = a;
+  if (!lv.strong) { res = await analyze(S.moves, { time: 800, maxDepth: lv.depth, noise: lv.noise }); if (g !== gameId) return; }
+  let m = res.best;
+  E.make(m);
+  const k = posKey(), longCheck = E.inCheck(1) && keys.filter(x => x === k).length >= 2;
+  E.undo(m);
+  if (longCheck) { const r2 = await analyze(S.moves, { time: 400, exclude: [m] }); if (g !== gameId) return; if (r2.best) m = r2.best; }
+  const why = E.explain(m, '對方', '你', null);
+  pushMove(m);
+  const note = notes[notes.length - 1];
+  legal = E.legalMoves();
+  if (!legal.length) { evals[S.moves.length] = -1500; coach('warn', ''); return finish('lose'); }
+  if (isDraw()) return finish('draw');
+  requestHint(); busy = false; save();
+  coach('', `<p>對方走 <b>${note}</b>：${why}。</p>` + (E.inCheck(1) ? '<p>你被將軍了，先解決這個威脅。</p>' : '<p class="line">走之前先看：對方這步在威脅什麼？</p>'));
+  render();
+}
+
+async function showHint() {
+  if (busy || over || E.side() < 0) return;
+  const g = gameId, n = S.moves.length;
+  coach('good', '<p class="line">計算中…</p>');
+  const h = await hintPromise;
+  if (g !== gameId || n !== S.moves.length || busy || !h.best) return;
+  const why = E.explain(h.best, '你', '對方', h.score);
+  const line = [], made = [];
+  for (const m of h.pv.slice(0, 3)) { if (E.legalMoves().indexOf(m) < 0) break; line.push(E.notate(m)); E.make(m); made.push(m); }
+  while (made.length) E.undo(made.pop());
+  arrows = [{ m: h.best, cls: 'good' }]; sel = -1;
+  coach('good', `<p>建議走 <b>${line[0] || E.notate(h.best)}</b></p><p>${why}。</p>` +
+    (line.length > 1 ? `<p class="line">預計變化：${line.join(' → ')}</p>` : ''));
+  render();
+}
+
+function undoMove() {
+  if (busy || !S.moves.length) return;
+  gameId++;
+  if (E.side() < 0) popMove(); else { popMove(); popMove(); }
+  over = null; sel = -1; arrows = [];
+  recs = recs.filter(r => r.ply < S.moves.length);
+  evals.length = S.moves.length + 1;
+  legal = E.legalMoves();
+  requestHint(); save();
+  coach('', '<p>已退回上一步，輪到你重新走。</p>');
+  render();
+}
+
+$('board').addEventListener('click', ev => {
+  if (mode === 'puzzle') return pzClick(ev);
+  if (mode !== 'play' || busy || over || E.side() < 0) return;
+  const b = $('board').getBoundingClientRect(), sc = 540 / b.width;
+  const c = Math.round(((ev.clientX - b.left) * sc - 30) / 60), r = Math.round(((ev.clientY - b.top) * sc - 60) / 60);
+  if (c < 0 || c > 8 || r < 0 || r > 9) return;
+  const sq = r * 9 + c;
+  if (E.board[sq] > 0) { sel = sel === sq ? -1 : sq; return render(); }
+  if (sel >= 0) {
+    const m = sel << 7 | sq;
+    if (legal.indexOf(m) >= 0) return playerMove(m);
+    if (E.inCheck(1)) coach('warn', '<p>你正被將軍，這步沒有解除將軍，不能這樣走。</p>');
+  }
+});
+$('btnHint').onclick = showHint;
+$('btnUndo').onclick = undoMove;
+$('btnNew').onclick = () => { startGame([]); coach('', '<p>新的一盤開始，你先走。</p>'); };
+$('level').onchange = e => { S.level = +e.target.value; save(); };
+$('warn').onchange = e => { S.warn = e.target.checked; save(); };
+
+// ---------- 檢討 ----------
+function setMode(m) {
+  mode = m;
+  for (const [k, tab, panel] of [['play', 'tabPlay', 'playPanel'], ['puzzle', 'tabPuzzle', 'puzzlePanel'], ['lesson', 'tabLesson', 'lessonPanel'], ['review', 'tabReview', 'reviewPanel']]) {
+    $(tab).setAttribute('aria-selected', m === k);
+    $(panel).style.display = m === k ? 'flex' : 'none';
+  }
+  if (m === 'puzzle' && !pz.init) pzLoad(S.pz || 0);
+  $('status').style.display = m === 'play' ? 'flex' : 'none';
+  if (m === 'review') { rvPly = S.moves.length; rvFocus = null; prepareReview(); }
+  render();
+}
+function keyMistakes() { return recs.filter(r => r.loss >= 100 && r.best).sort((a, b) => b.loss - a.loss).slice(0, 5); }
+function prepareReview() {
+  const list = keyMistakes(), g = gameId;
+  let i = 0;
+  (function step() {
+    if (g !== gameId || mode !== 'review') return;
+    while (i < list.length && list[i].bestNote != null) i++;
+    if (i >= list.length) return renderReview();
+    describe(list[i]); renderReview(); setTimeout(step, 20);
+  })();
+}
+function grade(r) { return r.loss >= 500 ? '大漏著' : r.loss >= 200 ? '失誤' : '緩著'; }
+function renderReview() {
+  RV.setPosition(INIT, 1);
+  for (let i = 0; i < rvPly; i++) RV.make(S.moves[i]);
+  const rec = recs.find(r => r.ply === rvPly && r.loss >= 100 && r.best);
+  const arr = rec && rvFocus === rec ? [{ m: rec.move, cls: 'bad' }, { m: rec.best, cls: 'good' }] : [];
+  drawBoard(RV, { last: rvPly ? S.moves[rvPly - 1] : 0, arrows: arr });
+  const N = S.moves.length;
+  $('rvLabel').innerHTML = !N ? '還沒有棋步。先下幾步再回來看檢討。' :
+    rvPly === 0 ? `開局 · 共 ${N} 手` :
+    `第 ${rvPly} 手 / 共 ${N} 手　${rvPly % 2 ? '你' : '對方'}走 <b>${notes[rvPly - 1]}</b>`;
+  // 曲線
+  const W = 300, H = 90, px = i => 6 + (W - 12) * (N ? i / N : 0), py = v => H / 2 - (v / 1500) * (H / 2 - 6);
+  let pts = '';
+  for (let i = 0; i <= N; i++) if (evals[i] != null) pts += `${px(i).toFixed(1)},${py(evals[i]).toFixed(1)} `;
+  let dots = '';
+  for (const r of recs) if (r.loss >= 200 && evals[r.ply + 1] != null) dots += `<circle cx="${px(r.ply + 1)}" cy="${py(evals[r.ply + 1])}" r="3.2" fill="#c9432c"/>`;
+  $('curve').innerHTML = `<line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#31493f" stroke-width="1"/>` +
+    `<line x1="0" y1="${py(500)}" x2="${W}" y2="${py(500)}" stroke="#31493f" stroke-width=".5" stroke-dasharray="2 4"/><line x1="0" y1="${py(-500)}" x2="${W}" y2="${py(-500)}" stroke="#31493f" stroke-width=".5" stroke-dasharray="2 4"/>` +
+    (pts ? `<polyline points="${pts}" fill="none" stroke="#f1ebd9" stroke-width="1.8" stroke-linejoin="round"/>` : '') + dots +
+    `<line x1="${px(rvPly)}" y1="2" x2="${px(rvPly)}" y2="${H - 2}" stroke="#dba93f" stroke-width="1.2"/>`;
+  const big = recs.filter(r => r.loss >= 500).length, mid = recs.filter(r => r.loss >= 200 && r.loss < 500).length, small = recs.filter(r => r.loss >= 100 && r.loss < 200).length;
+  $('rvSum').innerHTML = `<div><strong>${big}</strong>大漏著</div><div><strong>${mid}</strong>失誤</div><div><strong>${small}</strong>緩著</div>`;
+  const list = keyMistakes(), ul = $('rvMiss');
+  ul.innerHTML = '';
+  if (!list.length) ul.innerHTML = `<li class="note">${recs.length ? '這盤沒有抓到明顯的失誤，走得很穩。' : '下過的棋步會在這裡逐一檢討。'}</li>`;
+  list.forEach(r => {
+    const li = document.createElement('li'), b = document.createElement('button');
+    b.setAttribute('aria-current', rvFocus === r);
+    b.innerHTML = `<div class="hd"><span>第 ${r.ply / 2 + 1} 回合</span><span class="tag">${grade(r)} · ${lossText(r)}</span></div>` +
+      `<p>你走 <b>${r.note}</b></p>` +
+      (r.bestNote == null ? '<p class="note">整理講解中…</p>' :
+        (r.refNote ? `<p>對方反擊 <b>${r.refNote}</b>：${r.refWhy}。</p>` : '') + `<p>更好的走法 <b>${r.bestNote}</b>：${r.bestWhy}。</p>`);
+    b.onclick = () => { rvFocus = r; rvPly = r.ply; renderReview(); $('board').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+    li.appendChild(b); ul.appendChild(li);
+  });
+  const all = list.map(r => (r.refWhy || '')).join('｜');
+  const tips = [];
+  if (/白吃/.test(all)) tips.push('走子前先看落點：這個子過去會不會被白吃？它原本保護的子會不會變成沒人看守？');
+  if (/將死|要殺/.test(all)) tips.push('每一步先檢查對方有沒有將軍或要殺的手段，再想自己的進攻。');
+  if (/捉雙/.test(all)) tips.push('留意對方車、馬、炮一步同時攻擊兩個子的位置，提前把其中一個子移開或加上保護。');
+  if (!tips.length && list.length) tips.push('點上面任一步，棋盤會回到當時的局面：紅色虛線是你走的，金色是更好的走法。');
+  $('rvTip').textContent = tips.length ? '下一盤可以注意：' + tips.join(' ') : '';
+}
+function rvGo(p) { rvPly = Math.max(0, Math.min(S.moves.length, p)); rvFocus = recs.find(r => r.ply === rvPly && r.loss >= 100 && r.best) || null; renderReview(); }
+$('rvFirst').onclick = () => rvGo(0); $('rvPrev').onclick = () => rvGo(rvPly - 1);
+$('rvNext').onclick = () => rvGo(rvPly + 1); $('rvLast').onclick = () => rvGo(S.moves.length);
+$('tabPlay').onclick = () => setMode('play'); $('tabReview').onclick = () => setMode('review');
+$('tabPuzzle').onclick = () => setMode('puzzle'); $('tabLesson').onclick = () => setMode('lesson');
+addEventListener('keydown', e => { if (mode === 'review') { if (e.key === 'ArrowLeft') rvGo(rvPly - 1); if (e.key === 'ArrowRight') rvGo(rvPly + 1); }
+  if (mode === 'lesson') { if (e.key === 'ArrowLeft') lsGo(ls.k - 1); if (e.key === 'ArrowRight') lsGo(ls.k + 1); } });
+
+// ---------- 闖關：殺法與殘局 ----------
+const pz = { i: 0, init: null, moves: [], sel: -1, legal: [], busy: false, done: false, failed: false, arrows: [], tok: 0, hintLv: 0 };
+function boardClickSq(ev) {
+  const b = $('board').getBoundingClientRect(), sc = 540 / b.width;
+  const c = Math.round(((ev.clientX - b.left) * sc - 30) / 60), r = Math.round(((ev.clientY - b.top) * sc - 60) / 60);
+  return (c < 0 || c > 8 || r < 0 || r > 9) ? -1 : r * 9 + c;
+}
+function pzSay(cls, html) { $('pzCoach').className = 'coach ' + cls; $('pzBody').innerHTML = html; }
+function pzLoad(i) {
+  i = Math.max(0, Math.min(PUZZLES.length - 1, i | 0));
+  const P = PUZZLES[i];
+  pz.i = i; pz.init = parsePos(P.pos); pz.tok++;
+  PE.setPosition(pz.init, 1);
+  pz.moves = []; pz.sel = -1; pz.legal = PE.legalMoves(); pz.busy = false; pz.done = false; pz.failed = false; pz.arrows = []; pz.hintLv = 0;
+  S.pz = i; save();
+  pzSay('', `<p>${P.teach}</p><p class="line">${P.group === 'kill' ? '你執紅先走，每一步都要算清楚對方所有的應法。' : '你執紅，和電腦一直下到將死或困斃對方為止。'}</p>`);
+  renderPuzzle();
+}
+function renderPuzzle() {
+  const P = PUZZLES[pz.i];
+  drawBoard(PE, { sel: pz.sel, last: pz.moves.length ? pz.moves[pz.moves.length - 1] : 0, arrows: pz.arrows,
+    targets: pz.sel >= 0 ? pz.legal.filter(m => (m >> 7) === pz.sel).map(m => m & 127) : [] });
+  $('pzTitle').textContent = P.name;
+  $('pzGoal').textContent = P.group === 'kill' ? `紅先 ${P.n} 步殺` : `紅先勝 · ${Math.ceil(pz.moves.length / 2)} / ${P.limit} 步`;
+  $('pzHint').disabled = pz.busy || pz.done || pz.failed;
+  $('pzNext').className = 'btn' + (pz.done ? ' primary' : '');
+  let nk = 0, ne = 0, dk = 0, de = 0;
+  for (const g of ['kill', 'end']) {
+    const box = $(g === 'kill' ? 'pzKill' : 'pzEnd');
+    box.innerHTML = '';
+    PUZZLES.forEach((Q, j) => {
+      if (Q.group !== g) return;
+      const n = g === 'kill' ? ++nk : ++ne, ok = !!S.solved[Q.id];
+      if (ok) g === 'kill' ? dk++ : de++;
+      const b = document.createElement('button');
+      b.className = ok ? 'done' : ''; b.setAttribute('aria-current', j === pz.i);
+      b.innerHTML = `<span class="no">${n}</span><span>${Q.name}</span>` + (ok ? '<span class="ok" aria-label="已過關">✓</span>' : '');
+      b.onclick = () => { pzLoad(j); $('board').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+      box.appendChild(b);
+    });
+  }
+  $('pzKillCount').textContent = `${dk} / ${nk}`; $('pzEndCount').textContent = `${de} / ${ne}`;
+}
+function pzSolved() {
+  const P = PUZZLES[pz.i];
+  pz.done = true; pz.busy = false; pz.legal = [];
+  S.solved[P.id] = 1; save();
+  pzSay('good', `<p><b>過關</b>　${P.group === 'kill' ? '這就是「' + P.name.replace(/（.*）/, '') + '」。' : '對方已經無路可走。'}</p><p>${P.teach}</p>`);
+  renderPuzzle();
+}
+function pzClick(ev) {
+  if (pz.busy || pz.done || pz.failed) return;
+  const sq = boardClickSq(ev);
+  if (sq < 0) return;
+  if (PE.board[sq] > 0) { pz.sel = pz.sel === sq ? -1 : sq; return renderPuzzle(); }
+  if (pz.sel >= 0) { const m = pz.sel << 7 | sq; if (pz.legal.indexOf(m) >= 0) pzMove(m); }
+}
+async function pzMove(m) {
+  const P = PUZZLES[pz.i], tok = pz.tok;
+  pz.busy = true; pz.sel = -1; pz.arrows = [];
+  const note = PE.notate(m);
+  PE.make(m); pz.moves.push(m); renderPuzzle();
+  if (!PE.legalMoves().length) return pzSolved();
+  if (P.group === 'kill') {
+    const rem = P.n - (pz.moves.length + 1) / 2;
+    const r = await analyze(pz.moves, rem > 0 ? { time: 2500, maxDepth: 2 * rem + 1 } : { time: 300, maxDepth: 2 }, pz.init);
+    if (tok !== pz.tok) return;
+    if (rem > 0 && r.score < -MATE + 100 && MATE + r.score <= 2 * rem) {
+      const rn = PE.notate(r.best);
+      PE.make(r.best); pz.moves.push(r.best); pz.legal = PE.legalMoves(); pz.busy = false;
+      pzSay('good', `<p>走對了。對方應 <b>${rn}</b>，繼續把它將死。</p>`);
+      return renderPuzzle();
+    }
+    const rn = r.best ? PE.notate(r.best) : '';
+    PE.undo(m); pz.moves.pop(); pz.legal = PE.legalMoves(); pz.busy = false;
+    if (r.best) pz.arrows = [{ m: r.best, cls: 'bad' }];
+    pzSay('warn', `<p><b>${note}</b> 殺不死` + (rn ? `：對方走 <b>${rn}</b> 就解掉了（紅色虛線）。` : '。') + '</p><p class="line">棋子已經放回原位，再想一次。</p>');
+    return renderPuzzle();
+  }
+  const used = (pz.moves.length + 1) / 2;
+  const r = await analyze(pz.moves, { time: 300 }, pz.init);
+  if (tok !== pz.tok) return;
+  const rn = PE.notate(r.best);
+  PE.make(r.best); pz.moves.push(r.best); pz.legal = PE.legalMoves(); pz.busy = false;
+  if (!pz.legal.length) { pz.failed = true; pzSay('warn', `<p>對方走 <b>${rn}</b>，你已經無路可走。按「重來」再試一次。</p>`); }
+  else if (used >= P.limit) { pz.failed = true; pzSay('warn', `<p>已經走了 ${P.limit} 步還沒贏。按「重來」，或先按提示看看方向。</p>`); }
+  else pzSay('', `<p>對方走 <b>${rn}</b>。</p><p class="line">${P.teach}</p>`);
+  renderPuzzle();
+}
+async function pzHintClick() {
+  if (pz.busy || pz.done || pz.failed) return;
+  const P = PUZZLES[pz.i], tok = pz.tok;
+  if (pz.hintLv === 0) { pz.hintLv = 1; return pzSay('good', `<p>${P.hint}</p><p class="line">還是想不到的話，再按一次會直接標出走法。</p>`); }
+  pz.busy = true; renderPuzzle();
+  const r = await analyze(pz.moves, { time: 1500 }, pz.init);
+  if (tok !== pz.tok) return;
+  pz.busy = false;
+  if (r.best) { pz.arrows = [{ m: r.best, cls: 'good' }]; pzSay('good', `<p>走 <b>${PE.notate(r.best)}</b>：${PE.explain(r.best, '你', '對方', r.score)}。</p><p class="line">${P.hint}</p>`); }
+  renderPuzzle();
+}
+$('pzHint').onclick = pzHintClick;
+$('pzReset').onclick = () => pzLoad(pz.i);
+$('pzNext').onclick = () => pzLoad((pz.i + 1) % PUZZLES.length);
+
+// ---------- 課程：開局與戰術示範 ----------
+const ls = { i: 0, k: 0 };
+const sqOf = s => (9 - (+s[1])) * 9 + 'abcdefghi'.indexOf(s[0]);
+function compileLesson(L) {
+  if (L._m) return;
+  L._init = L.pos ? parsePos(L.pos) : INIT; L._m = []; L._n = [];
+  LE.setPosition(L._init, 1);
+  for (const st of L.steps) {
+    const mv = st[0], lm = LE.legalMoves();
+    let m = 0;
+    if (/^[a-i]\d[a-i]\d$/.test(mv)) { m = sqOf(mv.slice(0, 2)) << 7 | sqOf(mv.slice(2)); if (lm.indexOf(m) < 0) m = 0; }
+    else { const want = mv.replace(/[1-9]/g, d => '１２３４５６７８９'[d - 1]); for (const x of lm) if (LE.notate(x) === want) { m = x; break; } }
+    if (!m) break;
+    L._n.push(LE.notate(m)); L._m.push(m); LE.make(m);
+  }
+}
+function renderLesson() {
+  const L = LESSONS[ls.i];
+  compileLesson(L);
+  LE.setPosition(L._init, 1);
+  for (let j = 0; j < ls.k; j++) LE.make(L._m[j]);
+  const next = ls.k < L._m.length ? [{ m: L._m[ls.k], cls: 'good' }] : [];
+  drawBoard(LE, { last: ls.k ? L._m[ls.k - 1] : 0, arrows: next });
+  const N = L._m.length;
+  if (ls.k === 0) {
+    $('lsStep').textContent = L.title + (N ? ` · 共 ${N} 步` : '');
+    $('lsBody').innerHTML = `<p>${L.intro}</p>` + (N ? `<p class="line">金色箭頭是下一步：<b>${L._n[0]}</b></p>` : '');
+  } else {
+    $('lsStep').textContent = `第 ${ls.k} / ${N} 步 · ${LE.side() < 0 ? '紅方' : '黑方'}`;
+    $('lsBody').innerHTML = `<p><b>${L._n[ls.k - 1]}</b></p><p>${L.steps[ls.k - 1][1]}</p>` + (ls.k < N ? `<p class="line">下一步：${L._n[ls.k]}</p>` : '<p class="line">這一課結束了。</p>');
+  }
+  $('lsPrev').disabled = $('lsFirst').disabled = ls.k === 0;
+  $('lsNext').disabled = $('lsLast').disabled = ls.k >= N;
+}
+function lsGo(k) { const L = LESSONS[ls.i]; compileLesson(L); ls.k = Math.max(0, Math.min(L._m.length, k)); renderLesson(); }
+(function () {
+  let h = '', g = '';
+  LESSONS.forEach((L, j) => { if (L.group !== g) { if (g) h += '</optgroup>'; g = L.group; h += `<optgroup label="${g}">`; } h += `<option value="${j}">${L.title}</option>`; });
+  $('lsSel').innerHTML = h + '</optgroup>';
+})();
+$('lsSel').onchange = e => { ls.i = +e.target.value; ls.k = 0; S.ls = ls.i; save(); renderLesson(); };
+$('lsFirst').onclick = () => lsGo(0); $('lsPrev').onclick = () => lsGo(ls.k - 1);
+$('lsNext').onclick = () => lsGo(ls.k + 1); $('lsLast').onclick = () => lsGo(1e9);
+
+// ---------- 啟動（頁面更新或重新開啟時接續原本的棋局） ----------
+function boot(d) {
+  let saved = d && Array.isArray(d.moves) ? d : null;
+  if (!saved) { try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) {} }
+  if (saved && Array.isArray(saved.moves)) {
+    if (saved.level >= 0 && saved.level <= 2) S.level = saved.level | 0;
+    S.warn = saved.warn !== false;
+    if (saved.solved && typeof saved.solved === 'object') for (const P of PUZZLES) if (saved.solved[P.id]) S.solved[P.id] = 1;
+    if (saved.pz >= 0 && saved.pz < PUZZLES.length) S.pz = saved.pz | 0;
+    if (saved.ls >= 0 && saved.ls < LESSONS.length) S.ls = saved.ls | 0;
+  }
+  ls.i = S.ls; $('lsSel').value = S.ls;
+  $('level').value = S.level; $('warn').checked = S.warn;
+  const mvs = saved && Array.isArray(saved.moves) ? saved.moves.filter(m => Number.isInteger(m)) : [];
+  startGame(mvs);
+  if (S.moves.length) coach('', '<p>已接回上次的棋局，輪到你走。之前的棋步沒有保留分析，新走的棋步才會出現在檢討裡。</p>');
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => S);
+if (hot && hot.ready) hot.ready(boot); else boot((hot && hot.data) || {});
+</script>
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
